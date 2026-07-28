@@ -58,9 +58,36 @@
 		__overlay__ {
 			panel_disp: panel_disp@1 {
 				reg = <1>;
-				compatible = "raspberrypi,7inch-dsi", "simple-panel";
+				/*
+				 * "panel-dpi" + an explicit panel-timing, rather
+				 * than the downstream-only "raspberrypi,7inch-dsi"
+				 * / "simple-panel": this tree's panel-simple.c is
+				 * the vanilla one and carries neither compatible,
+				 * so nothing would bind to this node, tc358762
+				 * would defer forever on its downstream bridge and
+				 * vc4 would never register a card.
+				 *
+				 * Timings are the official 7" modeline taken from
+				 * drivers/gpu/drm/panel/panel-raspberrypi-touchscreen.c
+				 * (rpi_touchscreen_modes[0], 154x86 mm).
+				 */
+				compatible = "raspberrypi,7inch-dsi", "panel-dpi";
 				backlight = <&reg_display>;
 				power-supply = <&reg_display>;
+				width-mm = <154>;
+				height-mm = <86>;
+
+				panel-timing {
+					clock-frequency = <25979400>;
+					hactive = <800>;
+					vactive = <480>;
+					hfront-porch = <1>;
+					hsync-len = <2>;
+					hback-porch = <46>;
+					vfront-porch = <7>;
+					vsync-len = <2>;
+					vback-porch = <21>;
+				};
 
 				port {
 					panel_in: endpoint {

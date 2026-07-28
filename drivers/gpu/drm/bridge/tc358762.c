@@ -186,13 +186,22 @@ static void tc358762_pre_enable(struct drm_bridge *bridge, struct drm_bridge_sta
 	}
 
 	ctx->pre_enabled = true;
-}
 
-static void tc358762_enable(struct drm_bridge *bridge, struct drm_bridge_state *state)
-{
-	struct tc358762 *ctx = bridge_to_tc358762(bridge);
-	int ret;
-
+	/*
+	 * Configure the bridge here rather than from atomic_enable. The bridge
+	 * chain enables front-to-back, so by the time our atomic_enable runs
+	 * the DSI host has already set DSI_DISP0_ENABLE and is streaming HS
+	 * video; on vc4 that leaves only one LP-stop window per frame
+	 * (DSI_DISP0_LP_STOP_PERFRAME) for these LP register writes, and the
+	 * DSI_STARTDSI write - the one right after PPI_STARTPPI makes the
+	 * bridge start consuming that stream - reliably times out (-ETIMEDOUT),
+	 * leaving the bridge's DSI receiver stopped and the panel blank.
+	 *
+	 * pre_enable_prev_first is set, so the host's own pre_enable has
+	 * already brought up the PHY, clocks and left ULPS by now, but has not
+	 * yet started video. That is a clean LP-only window, and matches the
+	 * part's documented flow of configuring over LP before video starts.
+	 */
 	ret = tc358762_init(ctx);
 	if (ret < 0)
 		dev_err(ctx->dev, "error initializing bridge (%d)\n", ret);
@@ -219,7 +228,6 @@ static void tc358762_bridge_mode_set(struct drm_bridge *bridge,
 static const struct drm_bridge_funcs tc358762_bridge_funcs = {
 	.atomic_post_disable = tc358762_post_disable,
 	.atomic_pre_enable = tc358762_pre_enable,
-	.atomic_enable = tc358762_enable,
 	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
 	.atomic_destroy_state = drm_atomic_helper_bridge_destroy_state,
 	.atomic_reset = drm_atomic_helper_bridge_reset,
